@@ -1,0 +1,13 @@
+[package]
+name = "tw-test-dynamic-plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[build-dependencies]
+cc = "1"

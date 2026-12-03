@@ -1,0 +1,125 @@
+syntax = "proto3";
+
+package traceweaver.enrollment.v1;
+
+// This package is carried over bounded unary gRPC methods using a raw-bytes
+// codec. The handler scans each protobuf payload before Prost decoding.
+message GreetingRequest {
+  uint32 protocol_version = 1;
+}
+
+message GreetingResponse {
+  uint32 protocol_version = 1;
+  string hub_id = 2;
+}
+
+message BeginEnrollmentWire {
+  uint32 protocol_version = 1;
+  string hub_id = 2;
+  string invitation_id = 3;
+  string request_id = 4;
+  string invitation_secret = 5;
+  bytes csr_der = 6;
+  string requested_alias = 7;
+  bytes proof_signature_der = 8;
+}
+
+message PendingEnrollmentResponse {
+  uint32 protocol_version = 1;
+  string request_id = 2;
+  string csr_sha256 = 3;
+  string public_key_sha256 = 4;
+  int64 first_presented_at_unix = 5;
+  int64 approval_deadline_unix = 6;
+}
+
+enum EnrollmentChallengePurpose {
+  ENROLLMENT_CHALLENGE_PURPOSE_UNSPECIFIED = 0;
+  ENROLLMENT_CHALLENGE_PURPOSE_RESULT = 1;
+  ENROLLMENT_CHALLENGE_PURPOSE_ACKNOWLEDGEMENT = 2;
+}
+
+message IssueEnrollmentResultChallengeRequest {
+  uint32 protocol_version = 1;
+  string request_id = 2;
+  EnrollmentChallengePurpose purpose = 3;
+}
+
+message EnrollmentResultChallengeResponse {
+  uint32 protocol_version = 1;
+  string request_id = 2;
+  EnrollmentChallengePurpose purpose = 3;
+  string nonce_base64url = 4;
+  uint32 expires_in_seconds = 5;
+}
+
+message FetchEnrollmentResultRequest {
+  uint32 protocol_version = 1;
+  string request_id = 2;
+  EnrollmentChallengePurpose purpose = 3;
+  string nonce_base64url = 4;
+  bytes proof_signature_der = 5;
+}
+
+message EnrollmentResultResponse {
+  uint32 protocol_version = 1;
+  string hub_id = 2;
+  string invitation_id = 3;
+  string request_id = 4;
+  string csr_sha256 = 5;
+  string public_key_sha256 = 6;
+  string node_id = 7;
+  bytes certificate_der = 8;
+  string certificate_sha256 = 9;
+  string serial_hex = 10;
+  int64 not_before_unix = 11;
+  int64 not_after_unix = 12;
+  string state = 13;
+}
+
+message IssueEnrollmentAcknowledgementChallengeRequest {
+  uint32 protocol_version = 1;
+  string request_id = 2;
+  EnrollmentChallengePurpose purpose = 3;
+}
+
+message EnrollmentAcknowledgementChallengeResponse {
+  uint32 protocol_version = 1;
+  string request_id = 2;
+  EnrollmentChallengePurpose purpose = 3;
+  string nonce_base64url = 4;
+  uint32 expires_in_seconds = 5;
+}
+
+message AcknowledgeEnrollmentRequest {
+  uint32 protocol_version = 1;
+  string request_id = 2;
+  string node_id = 3;
+  string certificate_sha256 = 4;
+  EnrollmentChallengePurpose purpose = 5;
+  string nonce_base64url = 6;
+  bytes proof_signature_der = 7;
+}
+
+message EnrollmentAcknowledgementResponse {
+  uint32 protocol_version = 1;
+  string request_id = 2;
+  string node_id = 3;
+  string certificate_sha256 = 4;
+  string state = 5;
+}
+
+service EnrollmentTransport {
+  // Greeting is sent before the invitation secret. The Node compares the
+  // returned Hub ID with its operator-authenticated invitation.
+  rpc Greeting(GreetingRequest) returns (GreetingResponse);
+  // Begin binds one validated request to one invitation as Pending.
+  rpc BeginEnrollment(BeginEnrollmentWire) returns (PendingEnrollmentResponse);
+  // Result challenges are generic for known and unknown bounded request IDs.
+  rpc IssueEnrollmentResultChallenge(IssueEnrollmentResultChallengeRequest) returns (EnrollmentResultChallengeResponse);
+  // Fetch returns the exact durable certificate only after fresh key proof.
+  rpc FetchEnrollmentResult(FetchEnrollmentResultRequest) returns (EnrollmentResultResponse);
+  // Acknowledgement confirms possession of the exact installed issued result.
+  rpc IssueEnrollmentAcknowledgementChallenge(IssueEnrollmentAcknowledgementChallengeRequest) returns (EnrollmentAcknowledgementChallengeResponse);
+  rpc AcknowledgeEnrollment(AcknowledgeEnrollmentRequest) returns (EnrollmentAcknowledgementResponse);
+}

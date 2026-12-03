@@ -1,0 +1,88 @@
+{
+  "manifest_version": 1,
+  "title": "TraceWeaver Linux support and runtime requirements",
+  "scope": "This document lists operator prerequisites and limitations. Requirements do not establish distribution or kernel support, or authorize capture.",
+  "workflows": [
+    {
+      "id": "hub-service",
+      "known_requirements": [
+        "Linux build of the Rust Hub binary.",
+        "Build-toolchain-compatible native runtime libraries."
+      ]
+    },
+    {
+      "id": "managed-node-service",
+      "known_requirements": [
+        "Linux Node service and protected local state.",
+        "Selected-call targets are Linux x86-64 ELF."
+      ]
+    },
+    {
+      "id": "generic-runtime-instrumentation",
+      "known_requirements": [
+        "Python interpreter that imports Frida.",
+        "Frida local-device discovery.",
+        "Instrumentation permitted by the active process security policy."
+      ]
+    },
+    {
+      "id": "local-selected-call-adapter",
+      "known_requirements": [
+        "Linux x86-64 ELF target.",
+        "Python/Frida runtime and local-device discovery.",
+        "Instrumentation permitted by the active process security policy."
+      ],
+      "limits": [
+        "These prerequisites do not establish target access or capture admission."
+      ]
+    },
+    {
+      "id": "managed-selected-calls-v1",
+      "known_requirements": [
+        "Linux x86-64 ELF target.",
+        "Python/Frida runtime.",
+        "Behaviorally available PIDFD_GET_INFO EXIT capability.",
+        "Existing capture-plan and Node policy checks remain authoritative."
+      ]
+    },
+    {
+      "id": "ghidra-static-correlation",
+      "known_requirements": [
+        "Operator-managed Ghidra, PyGhidra, and a compatible JDK."
+      ]
+    },
+    {
+      "id": "offline-evidence-ingestion-and-replay",
+      "known_requirements": [
+        "TraceWeaver binaries built for the host ABI."
+      ]
+    },
+    {
+      "id": "connected-analyst-interface",
+      "known_requirements": [
+        "Hub runtime; the current Hub Client API binds to loopback.",
+        "A writable local copy of the saved run for browsing."
+      ],
+      "limits": [
+        "Local saved-run browsing is separate from Node enrollment and mTLS."
+      ]
+    },
+    {
+      "id": "cli-and-source-installation",
+      "known_requirements": [
+        "Rust toolchain meeting the workspace rust-version.",
+        "C compiler and linker for native Rust dependencies.",
+        "Dependencies resolved by Cargo.lock.",
+        "The source build was prepared for x86_64-unknown-linux-gnu with Cargo 1.98.1.",
+        "Run the source-built executables directly from the Cargo target directory."
+      ]
+    }
+  ],
+  "limits": [
+    "No Linux distribution or kernel support range is stated here.",
+    "A minimum glibc version and musl runtime support are not established.",
+    "Containers share the host kernel and do not establish kernel compatibility.",
+    "Python, Frida, architecture, and libc combinations must be checked together; no version range is implied.",
+    "Doctor observations do not inspect target access permissions, grant capture admission, or certify distribution compatibility."
+  ]
+}

@@ -1,0 +1,5 @@
+# Ghidra 12.1.4 bundled PyGhidra wheels; reference host CPython 3.12.3 Linux x86_64.
+# These hashes identify the exact operator-provided wheels used for this setup.
+pyghidra==3.1.0 --hash=sha256:f4c138098e63f7d6b3648ff8fba0619aabf088ce1d1e8692808fa1df9d8921a0
+JPype1==1.5.2 --hash=sha256:b5b1fb2b430a50f081ea0ee24d19232ae0d03dbfe3dd076ec5f8ae42b30a656f
+packaging==25.0 --hash=sha256:29572ef2b1f17581046b3a2227d5c611fb25ec70ca1ba8554b24b0e69331a484

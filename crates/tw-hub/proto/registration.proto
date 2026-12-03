@@ -1,0 +1,681 @@
+syntax = "proto3";
+
+package traceweaver.hub.v1;
+
+service NodeRegistry {
+  rpc RegisterNode(RegisterNodeRequest) returns (RegisterNodeResponse);
+  rpc SubmitEventBatch(EventBatchRequest) returns (EventBatchResponse);
+  rpc SubmitSequencedEventBatch(SequencedEventBatchRequest) returns (SequencedEventBatchResponse);
+  rpc ResumeRun(ResumeRunRequest) returns (ResumeRunResponse);
+  rpc CompleteRun(CompleteRunRequest) returns (CompleteRunResponse);
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+  rpc FinalizeRun(FinalizeRunRequest) returns (FinalizeRunResponse);
+  rpc NegotiateRunRecipe(NegotiateRunRecipeRequest) returns (NegotiateRunRecipeResponse);
+  rpc QueryVerifiedStaticMappings(QueryVerifiedStaticMappingsRequest) returns (QueryVerifiedStaticMappingsResponse);
+  rpc AcquireAssignedRun(AcquireAssignedRunRequest) returns (AcquireAssignedRunResponse);
+  rpc ReportRunPlanningResult(ReportRunPlanningResultRequest) returns (ReportRunPlanningResultResponse);
+  rpc ClaimRunCapture(ClaimRunCaptureRequest) returns (ClaimRunCaptureResponse);
+  rpc GetRunCaptureState(GetRunCaptureStateRequest) returns (GetRunCaptureStateResponse);
+  rpc ReportRunCaptureLifecycle(ReportRunCaptureLifecycleRequest) returns (ReportRunCaptureLifecycleResponse);
+  rpc ReportRunCaptureTerminal(ReportRunCaptureTerminalRequest) returns (ReportRunCaptureTerminalResponse);
+}
+
+message ClaimRunCaptureRequest {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string node_id = 3;
+  string run_id = 4;
+  string assignment_fingerprint = 5;
+}
+
+message ClaimRunCaptureResponse {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string node_id = 3;
+  string run_id = 4;
+  string assignment_fingerprint = 5;
+  string state = 6;
+}
+
+message GetRunCaptureStateRequest {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string node_id = 3;
+  string run_id = 4;
+  string assignment_fingerprint = 5;
+}
+
+message GetRunCaptureStateResponse {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string node_id = 3;
+  string run_id = 4;
+  string assignment_fingerprint = 5;
+  string state = 6;
+  CaptureTerminalResultV1 stored_terminal = 7;
+  ProductReadinessProofV1 product_readiness_proof = 8;
+}
+
+enum CaptureLifecycleEventV1 {
+  CAPTURE_LIFECYCLE_EVENT_V1_UNSPECIFIED = 0;
+  CAPTURE_LIFECYCLE_EVENT_V1_BACKEND_READY = 1;
+  CAPTURE_LIFECYCLE_EVENT_V1_DELIVERY_PENDING = 2;
+  CAPTURE_LIFECYCLE_EVENT_V1_CAPTURE_ENDED = 3;
+  CAPTURE_LIFECYCLE_EVENT_V1_FAILED = 4;
+  CAPTURE_LIFECYCLE_EVENT_V1_INTERRUPTED = 5;
+  CAPTURE_LIFECYCLE_EVENT_V1_CANCELLED = 6;
+}
+
+enum CaptureLifecycleReasonV1 {
+  CAPTURE_LIFECYCLE_REASON_V1_UNSPECIFIED = 0;
+  CAPTURE_LIFECYCLE_REASON_V1_BACKEND_FAILURE = 1;
+  CAPTURE_LIFECYCLE_REASON_V1_DELIVERY_FAILURE = 2;
+  CAPTURE_LIFECYCLE_REASON_V1_POLICY_CHANGED = 3;
+  CAPTURE_LIFECYCLE_REASON_V1_CANCELLED = 4;
+  CAPTURE_LIFECYCLE_REASON_V1_PROCESS_RESTART = 5;
+  CAPTURE_LIFECYCLE_REASON_V1_RESOURCE_LIMIT = 6;
+  CAPTURE_LIFECYCLE_REASON_V1_CLEANUP_FAILURE = 7;
+}
+
+message ReportRunCaptureLifecycleRequest {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string node_id = 3;
+  string run_id = 4;
+  string assignment_fingerprint = 5;
+  CaptureLifecycleEventV1 event = 6;
+  CaptureLifecycleReasonV1 reason = 7;
+  // Required for product BackendReady; contains only target binding and the
+  // accepted pre-resume Sensor epoch, never terminal status or cleanup.
+  ProductReadinessProofV1 product_readiness_proof = 8;
+}
+
+message ReportRunCaptureLifecycleResponse {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string node_id = 3;
+  string run_id = 4;
+  string assignment_fingerprint = 5;
+  string state = 6;
+}
+
+// Additive v1 terminal proof.  The legacy lifecycle RPC remains accepted for
+// compatibility, but CaptureEnded alone never proves successful capture.
+enum CaptureOutcomeV1 {
+  CAPTURE_OUTCOME_V1_UNSPECIFIED = 0;
+  CAPTURE_OUTCOME_V1_SUCCEEDED = 1;
+  CAPTURE_OUTCOME_V1_FAILED = 2;
+  CAPTURE_OUTCOME_V1_CANCELLED = 3;
+  CAPTURE_OUTCOME_V1_INTERRUPTED = 4;
+}
+
+enum CaptureFailureClassV1 {
+  CAPTURE_FAILURE_CLASS_V1_UNSPECIFIED = 0;
+  CAPTURE_FAILURE_CLASS_V1_NONE = 1;
+  CAPTURE_FAILURE_CLASS_V1_STARTUP = 2;
+  CAPTURE_FAILURE_CLASS_V1_READINESS = 3;
+  CAPTURE_FAILURE_CLASS_V1_RUNTIME = 4;
+  CAPTURE_FAILURE_CLASS_V1_PROTOCOL = 5;
+  CAPTURE_FAILURE_CLASS_V1_TARGET_CRASH = 6;
+  CAPTURE_FAILURE_CLASS_V1_CLEANUP = 7;
+  CAPTURE_FAILURE_CLASS_V1_TIMEOUT = 8;
+  CAPTURE_FAILURE_CLASS_V1_CANCELLATION = 9;
+  CAPTURE_FAILURE_CLASS_V1_DELIVERY = 10;
+  CAPTURE_FAILURE_CLASS_V1_SPOOL = 11;
+  CAPTURE_FAILURE_CLASS_V1_EVIDENCE = 12;
+  CAPTURE_FAILURE_CLASS_V1_INGESTION = 13;
+  CAPTURE_FAILURE_CLASS_V1_INTERRUPTION = 14;
+}
+
+enum CaptureFailureSourceV1 {
+  CAPTURE_FAILURE_SOURCE_V1_UNSPECIFIED = 0;
+  CAPTURE_FAILURE_SOURCE_V1_NODE_ADAPTER = 1;
+  CAPTURE_FAILURE_SOURCE_V1_SENSOR_CONTROL = 2;
+  CAPTURE_FAILURE_SOURCE_V1_TARGET = 3;
+  CAPTURE_FAILURE_SOURCE_V1_HUB_DELIVERY = 4;
+  CAPTURE_FAILURE_SOURCE_V1_HUB_INGESTION = 5;
+  CAPTURE_FAILURE_SOURCE_V1_NODE_SPOOL = 6;
+  CAPTURE_FAILURE_SOURCE_V1_HUB_EVIDENCE = 7;
+  CAPTURE_FAILURE_SOURCE_V1_CANCELLATION = 8;
+  CAPTURE_FAILURE_SOURCE_V1_RECOVERY = 9;
+}
+
+// Product-only terminal proof. The enclosing terminal remains backward
+// compatible; these independently versioned typed facts are present only for
+// the selected-calls product workflow.
+enum ProductTargetOwnerV1 {
+  PRODUCT_TARGET_OWNER_V1_UNSPECIFIED = 0;
+  PRODUCT_TARGET_OWNER_V1_BRIDGE_SPAWNED_TARGET = 1;
+}
+
+enum ProductObservationEpochUnavailableReasonV1 {
+  PRODUCT_OBSERVATION_EPOCH_UNAVAILABLE_REASON_V1_UNSPECIFIED = 0;
+  PRODUCT_OBSERVATION_EPOCH_UNAVAILABLE_REASON_V1_NOT_ACCEPTED = 1;
+}
+
+enum ProductTerminalStatusUnavailableReasonV1 {
+  PRODUCT_TERMINAL_STATUS_UNAVAILABLE_REASON_V1_UNSPECIFIED = 0;
+  PRODUCT_TERMINAL_STATUS_UNAVAILABLE_REASON_V1_PROOF_NOT_RECEIVED = 1;
+}
+
+enum LinuxPidfdStatusStateV1 {
+  LINUX_PIDFD_STATUS_STATE_V1_UNSPECIFIED = 0;
+  LINUX_PIDFD_STATUS_STATE_V1_KNOWN = 1;
+  LINUX_PIDFD_STATUS_STATE_V1_UNAVAILABLE = 2;
+}
+
+enum LinuxPidfdStatusProvenanceV1 {
+  LINUX_PIDFD_STATUS_PROVENANCE_V1_UNSPECIFIED = 0;
+  LINUX_PIDFD_STATUS_PROVENANCE_V1_OBSERVED_BEFORE_CLEANUP_INTENT = 1;
+  LINUX_PIDFD_STATUS_PROVENANCE_V1_OBSERVED_AFTER_CLEANUP_INTENT = 2;
+}
+
+enum LinuxPidfdStatusKindV1 {
+  LINUX_PIDFD_STATUS_KIND_V1_UNSPECIFIED = 0;
+  LINUX_PIDFD_STATUS_KIND_V1_EXITED = 1;
+  LINUX_PIDFD_STATUS_KIND_V1_SIGNALED = 2;
+}
+
+enum LinuxPidfdAuthorityV1 {
+  LINUX_PIDFD_AUTHORITY_V1_UNSPECIFIED = 0;
+  LINUX_PIDFD_AUTHORITY_V1_PIDFD_GET_INFO = 1;
+}
+
+enum LinuxPidfdBindingV1 {
+  LINUX_PIDFD_BINDING_V1_UNSPECIFIED = 0;
+  LINUX_PIDFD_BINDING_V1_EXACT_TARGET = 1;
+}
+
+enum LinuxPidfdQueryCategoryV1 {
+  LINUX_PIDFD_QUERY_CATEGORY_V1_UNSPECIFIED = 0;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_OK = 1;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_ABI_UNSUPPORTED = 2;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_UNSUPPORTED = 3;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_INVALID_REQUEST = 4;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_PERMISSION = 5;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_IOCTL_ERROR = 6;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_INVALID_RESPONSE = 7;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_MISSING_EXIT = 8;
+  LINUX_PIDFD_QUERY_CATEGORY_V1_INVALID_WAIT_STATUS = 9;
+}
+
+enum LinuxPidfdUnavailableReasonV1 {
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_UNSPECIFIED = 0;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_ABI_UNSUPPORTED = 1;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_UNSUPPORTED = 2;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_INVALID_REQUEST = 3;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_PERMISSION = 4;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_IOCTL_ERROR = 5;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_INVALID_RESPONSE = 6;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_MISSING_EXIT = 7;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_INVALID_WAIT_STATUS = 8;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_UNSTABLE_STATUS = 9;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_PIDFD_MISSING_POLLIN = 10;
+  LINUX_PIDFD_UNAVAILABLE_REASON_V1_PIDFD_MISSING_HUP = 11;
+}
+
+message ProductTargetBindingProofV1 {
+  uint32 pid = 1;
+  uint32 ppid = 2;
+  uint64 start_time = 3;
+  string target_sha256 = 4;
+  string binding_token_sha256 = 5;
+}
+
+message ProductObservationEpochProofV1 {
+  string binding_token_sha256 = 1;
+  string epoch_token_sha256 = 2;
+  string sensor_ack_sha256 = 3;
+  bool accepted_before_resume = 4;
+}
+
+message LinuxPidfdQueryResultV1 {
+  LinuxPidfdQueryCategoryV1 category = 1;
+  optional uint64 returned_mask = 2;
+  optional sint32 raw_status = 3;
+}
+
+message LinuxPidfdStatusProofV1 {
+  uint32 schema_version = 1;
+  LinuxPidfdStatusStateV1 state = 2;
+  LinuxPidfdStatusProvenanceV1 provenance = 3;
+  uint32 pid = 4;
+  uint32 ppid = 5;
+  uint64 start_time = 6;
+  bool pollin_observed = 7;
+  bool pollhup_observed = 8;
+  uint32 query_count = 9;
+  bool queries_stable = 10;
+  uint64 requested_mask = 11;
+  repeated LinuxPidfdQueryResultV1 queries = 12;
+  LinuxPidfdStatusKindV1 kind = 13;
+  optional uint32 exit_code = 14;
+  optional uint32 signal = 15;
+  optional bool core_dumped = 16;
+  LinuxPidfdUnavailableReasonV1 unavailable_reason = 17;
+  LinuxPidfdAuthorityV1 authority = 18;
+  LinuxPidfdBindingV1 pidfd_binding = 19;
+}
+
+message ProductCleanupProvenanceV1 {
+  ProductTargetOwnerV1 target_owner = 1;
+  bool target_exit_confirmed = 2;
+  bool cleanup_confirmed = 3;
+}
+
+message ProductCaptureProofV1 {
+  uint32 schema_version = 1;
+  ProductTargetBindingProofV1 target_binding = 2;
+  ProductObservationEpochProofV1 observation_epoch = 3;
+  ProductObservationEpochUnavailableReasonV1 observation_epoch_unavailable_reason = 4;
+  LinuxPidfdStatusProofV1 terminal_status = 5;
+  ProductTerminalStatusUnavailableReasonV1 terminal_status_unavailable_reason = 6;
+  ProductCleanupProvenanceV1 cleanup = 7;
+}
+
+message ProductReadinessProofV1 {
+  uint32 schema_version = 1;
+  ProductTargetBindingProofV1 target_binding = 2;
+  ProductObservationEpochProofV1 observation_epoch = 3;
+}
+
+message ReportRunCaptureTerminalRequest {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  uint32 terminal_version = 3;
+  string node_id = 4;
+  string run_id = 5;
+  string assignment_fingerprint = 6;
+  CaptureOutcomeV1 outcome = 7;
+  CaptureFailureClassV1 classification = 8;
+  CaptureFailureSourceV1 source = 9;
+  int64 reported_at_unix = 10;
+  bool accepted_evidence = 11;
+  bool backend_ready = 12;
+  bool has_final_sequence = 13;
+  uint64 final_sequence = 14;
+  bool delivery_drained = 15;
+  bool cleanup_confirmed = 16;
+  string diagnostics = 17;
+  ProductCaptureProofV1 product_capture_proof = 18;
+}
+
+message ReportRunCaptureTerminalResponse {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  uint32 terminal_version = 3;
+  string node_id = 4;
+  string run_id = 5;
+  string assignment_fingerprint = 6;
+  string state = 7;
+  CaptureOutcomeV1 outcome = 8;
+  int64 reported_at_unix = 9;
+}
+
+message CaptureTerminalResultV1 {
+  uint32 terminal_version = 1;
+  CaptureOutcomeV1 outcome = 2;
+  CaptureFailureClassV1 classification = 3;
+  CaptureFailureSourceV1 source = 4;
+  int64 reported_at_unix = 5;
+  bool accepted_evidence = 6;
+  bool backend_ready = 7;
+  bool has_final_sequence = 8;
+  uint64 final_sequence = 9;
+  bool delivery_drained = 10;
+  bool cleanup_confirmed = 11;
+  string diagnostics = 12;
+  ProductCaptureProofV1 product_capture_proof = 13;
+}
+
+message AcquireAssignedRunRequest {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string node_id = 3;
+  // Non-empty requests exact-Run acquisition for the product workflow. Empty
+  // preserves legacy assigned-Run polling semantics.
+  string requested_run_id = 4;
+}
+
+message AcquireAssignedRunResponse {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  bool has_assignment = 3;
+  string run_id = 4;
+  string node_id = 5;
+  string target_id = 6;
+  string assignment_fingerprint = 7;
+  string recipe_target = 8;
+  repeated string requested_capabilities = 9;
+  uint32 string_bytes = 10;
+  uint32 memory_bytes = 11;
+  uint32 stack_frames = 12;
+  uint32 timeout_seconds = 13;
+  int64 created_at_unix = 14;
+  string state = 15;
+  EffectiveCapturePlanResult stored_plan = 16;
+  RunPlanningReason stored_rejection = 17;
+  CaptureTerminalResultV1 stored_terminal = 18;
+  // Strictly versioned product-only JSON fields. The legacy decoder rejects
+  // product Run target IDs before interpreting this additive envelope.
+  uint32 product_envelope_version = 19;
+  bytes product_capture_request_json = 20;
+  bytes product_planning_identity_json = 21;
+  bytes product_execution_authorization_json = 22;
+  // Historical accepted capability snapshot, used only to validate immutable
+  // product plan/replay identity after current local declarations change.
+  bytes product_accepted_node_model_json = 23;
+  ProductReadinessProofV1 product_readiness_proof = 24;
+}
+
+enum RunPlanningDisposition {
+  RUN_PLANNING_DISPOSITION_UNSPECIFIED = 0;
+  RUN_PLANNING_DISPOSITION_ACCEPTED = 1;
+  RUN_PLANNING_DISPOSITION_REJECTED = 2;
+}
+
+enum RunPlanningReason {
+  RUN_PLANNING_REASON_UNSPECIFIED = 0;
+  RUN_PLANNING_REASON_LOCAL_POLICY_MISMATCH = 1;
+  RUN_PLANNING_REASON_INVALID_ASSIGNMENT = 2;
+  RUN_PLANNING_REASON_UNSUPPORTED_PLAN = 3;
+  RUN_PLANNING_REASON_RUNTIME_UNAVAILABLE = 4;
+  RUN_PLANNING_REASON_TARGET_SHA256_MISMATCH = 5;
+}
+
+enum CapturePlanLayerV1 {
+  CAPTURE_PLAN_LAYER_V1_UNSPECIFIED = 0;
+  CAPTURE_PLAN_LAYER_V1_NODE = 1;
+  CAPTURE_PLAN_LAYER_V1_ADAPTER = 2;
+  CAPTURE_PLAN_LAYER_V1_INTERPRETER = 3;
+  CAPTURE_PLAN_LAYER_V1_RUNTIME = 4;
+  CAPTURE_PLAN_LAYER_V1_ADAPTER_ASSET = 5;
+  CAPTURE_PLAN_LAYER_V1_COLLECTOR_ASSET = 6;
+  CAPTURE_PLAN_LAYER_V1_TARGET = 7;
+  CAPTURE_PLAN_LAYER_V1_SENSOR = 8;
+}
+
+message CapturePlanLayerResult {
+  CapturePlanLayerV1 layer = 1;
+  bool available = 2;
+  string reason = 3;
+}
+
+message CaptureNodeCapabilityTruthResult {
+  string name = 1;
+  bool has_declared_status = 2;
+  CapabilityStatus declared_status = 3;
+  bool has_observed_status = 4;
+  CapabilityStatus observed_status = 5;
+  bool available = 6;
+  string reason = 7;
+}
+
+message CapturePlanFeatureResult {
+  string name = 1;
+  bool requested = 2;
+  bool sensor_supported = 3;
+  bool available = 4;
+  bool enabled = 5;
+  string reason = 6;
+}
+
+message PlanningLimits {
+  uint32 string_bytes = 1;
+  uint32 memory_bytes = 2;
+  uint32 stack_frames = 3;
+  uint32 timeout_seconds = 4;
+}
+
+message EffectiveCapturePlanResult {
+  uint32 truth_version = 1;
+  string adapter_kind = 2;
+  string adapter_version = 3;
+  string collector_version = 4;
+  string collector_sha256 = 5;
+  string node_platform = 6;
+  string node_architecture = 7;
+  string target_platform = 8;
+  string target_architecture = 9;
+  string target_sha256 = 10;
+  string runtime_version = 11;
+  string target_mode = 12;
+  PlanningLimits requested_limits = 13;
+  PlanningLimits effective_limits = 14;
+  repeated CapturePlanFeatureResult features = 15;
+  repeated CapturePlanLayerResult layers = 16;
+  repeated string reasons = 17;
+  bool sensor_activation_configurable = 18;
+  bool runtime_hook_readiness_established = 19;
+  bool execution_ready = 20;
+  repeated string requested_capabilities = 21;
+  repeated string enabled_capabilities = 22;
+  repeated string unavailable_capabilities = 23;
+  repeated CaptureNodeCapabilityTruthResult node_capability_requirements = 24;
+}
+
+message ReportRunPlanningResultRequest {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string node_id = 3;
+  string run_id = 4;
+  string assignment_fingerprint = 5;
+  RunPlanningDisposition disposition = 6;
+  RunPlanningReason reason = 7;
+  EffectiveCapturePlanResult plan = 8;
+  // Present only for an accepted product plan; stable descriptor metadata,
+  // never a deserialized PreparedTarget or fresh verification authority.
+  bytes product_planning_identity_json = 9;
+}
+
+message ReportRunPlanningResultResponse {
+  uint32 protocol_version = 1;
+  uint32 control_version = 2;
+  string run_id = 3;
+  string assignment_fingerprint = 4;
+  string state = 5;
+}
+
+enum CapabilityStatus {
+  CAPABILITY_STATUS_UNSPECIFIED = 0;
+  CAPABILITY_STATUS_AVAILABLE = 1;
+  CAPABILITY_STATUS_UNAVAILABLE = 2;
+  CAPABILITY_STATUS_UNSUPPORTED = 3;
+}
+
+message RegistrationCapability {
+  string name = 1;
+  CapabilityStatus status = 2;
+  string detail = 3;
+}
+
+message RegisterNodeRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+  string node_version = 3;
+  string platform = 4;
+  string architecture = 5;
+  repeated string capture_adapters = 6;
+  repeated RegistrationCapability capture_capabilities = 7;
+  repeated RegistrationCapability environment_capabilities = 8;
+  // Empty preserves legacy v1 registration; new clients offer current v1.
+  repeated uint32 supported_run_control_versions = 9;
+}
+
+message RegisterNodeResponse {
+  uint32 accepted_protocol_version = 1;
+  string node_id = 2;
+  string state = 3;
+  // An omitted old-server value 0 denotes legacy v1 only.
+  uint32 selected_run_control_version = 4;
+}
+
+message EventBatchRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+  string run_id = 3;
+  repeated bytes collector_messages = 4;
+}
+
+message EventBatchResponse {
+  uint32 accepted_protocol_version = 1;
+  uint32 accepted_messages = 2;
+}
+
+// A transport delivery is deliberately separate from the collector envelope:
+// stream_sequence is a contiguous (node_id, run_id) cursor and payload_sha256
+// covers the exact raw collector_message bytes without rewriting them.
+message SequencedCollectorMessage {
+  uint64 stream_sequence = 1;
+  bytes collector_message = 2;
+  string payload_sha256 = 3;
+}
+
+message SequencedEventBatchRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+  string run_id = 3;
+  repeated SequencedCollectorMessage deliveries = 4;
+}
+
+enum DeliveryResult {
+  DELIVERY_RESULT_UNSPECIFIED = 0;
+  DELIVERY_RESULT_ACCEPTED = 1;
+  DELIVERY_RESULT_DUPLICATE = 2;
+  DELIVERY_RESULT_GAP = 3;
+  DELIVERY_RESULT_CONFLICT = 4;
+  DELIVERY_RESULT_COMPLETED = 5;
+}
+
+message SequencedEventBatchResponse {
+  uint32 accepted_protocol_version = 1;
+  DeliveryResult result = 2;
+  // Both names are carried for clarity at call sites: through_sequence is the
+  // cumulative ACK, and last_contiguous_accepted_sequence is its explicit
+  // cursor spelling. They always have the same value.
+  uint64 through_sequence = 3;
+  uint64 next_expected_sequence = 4;
+  uint64 received_sequence = 5;
+  uint32 accepted_messages = 6;
+  string detail = 7;
+  uint64 last_contiguous_accepted_sequence = 8;
+}
+
+enum DeliveryRunState {
+  DELIVERY_RUN_STATE_UNSPECIFIED = 0;
+  DELIVERY_RUN_STATE_ACTIVE = 1;
+  DELIVERY_RUN_STATE_COMPLETING = 2;
+  DELIVERY_RUN_STATE_COMPLETED = 3;
+  DELIVERY_RUN_STATE_INCOMPLETE = 4;
+}
+
+message ResumeRunRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+  string run_id = 3;
+  string node_session_id = 4;
+  uint64 local_through_sequence = 5;
+}
+
+message ResumeRunResponse {
+  uint32 accepted_protocol_version = 1;
+  string node_id = 2;
+  string run_id = 3;
+  uint64 last_contiguous_accepted_sequence = 4;
+  uint64 next_expected_sequence = 5;
+  DeliveryRunState state = 6;
+  uint64 final_sequence = 7;
+  bool has_final_sequence = 8;
+}
+
+message CompleteRunRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+  string run_id = 3;
+  uint64 final_sequence = 4;
+}
+
+message CompleteRunResponse {
+  uint32 accepted_protocol_version = 1;
+  string node_id = 2;
+  string run_id = 3;
+  DeliveryResult result = 4;
+  DeliveryRunState state = 5;
+  uint64 last_contiguous_accepted_sequence = 6;
+  uint64 next_expected_sequence = 7;
+  uint64 final_sequence = 8;
+  string detail = 9;
+}
+
+message HeartbeatRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+}
+
+message HeartbeatResponse {
+  uint32 accepted_protocol_version = 1;
+  string node_id = 2;
+  string state = 3;
+}
+
+message FinalizeRunRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+  string run_id = 3;
+  string created_at = 4;
+  string target_path = 5;
+  string target_sha256 = 6;
+}
+
+message FinalizeRunResponse {
+  uint32 accepted_protocol_version = 1;
+  string run_id = 2;
+  string bundle_directory = 3;
+}
+
+message NegotiateRunRecipeRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+  string target = 3;
+  repeated string requested_capabilities = 4;
+  uint32 string_bytes = 5;
+  uint32 memory_bytes = 6;
+  uint32 stack_frames = 7;
+  uint32 timeout_seconds = 8;
+}
+
+message NegotiateRunRecipeResponse {
+  uint32 accepted_protocol_version = 1;
+  repeated string requested_capabilities = 2;
+  repeated string enabled_capabilities = 3;
+  repeated string unavailable_capabilities = 4;
+  uint32 string_bytes = 5;
+  uint32 memory_bytes = 6;
+  uint32 stack_frames = 7;
+  uint32 timeout_seconds = 8;
+}
+
+message QueryVerifiedStaticMappingsRequest {
+  uint32 protocol_version = 1;
+  string node_id = 2;
+  string run_id = 3;
+  string module_id = 4;
+  uint64 rva = 5;
+}
+
+message VerifiedStaticMappingResult {
+  string mapping_id = 1;
+  string evidence_id = 2;
+  string mapping_evidence_id = 3;
+  string function_id = 4;
+  string mapper_backend = 5;
+  string mapper_version = 6;
+  string verification_basis = 7;
+  uint32 frame_position = 8;
+  bool has_frame_position = 9;
+}
+
+message QueryVerifiedStaticMappingsResponse {
+  uint32 accepted_protocol_version = 1;
+  repeated VerifiedStaticMappingResult mappings = 2;
+}

@@ -1,0 +1,2 @@
+# Pinned reference wheel only; this is not a supported Python/libc/architecture range.
+frida==17.17.0 --hash=sha256:6d99ad19e84a2bf58262b36893005bd9017005a7b7bebd4554e9b755836078a9

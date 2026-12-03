@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TraceWeaver Hub</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+    body { max-width: 72rem; margin: 2rem auto; padding: 0 1rem; }
+    form { display: flex; gap: .5rem; flex-wrap: wrap; }
+    input { min-width: 24rem; max-width: 100%; padding: .45rem; }
+    button { padding: .45rem .8rem; }
+    output { display: block; margin-top: .75rem; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { text-align: left; border-bottom: 1px solid #8886; padding: .45rem; }
+    .muted { opacity: .75; }
+    .error { color: #d44; }
+    .panel { border: 1px solid #8886; border-radius: .35rem; margin-top: 1rem; padding: 1rem; }
+    .panel h3 { margin-top: 0; }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .75rem; }
+    .summary div { border: 1px solid #8886; padding: .6rem; }
+    .summary dt { font-size: .8rem; opacity: .75; }
+    .summary dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
+    ul { padding-left: 1.25rem; }
+    .spaced { margin-top: 1rem; }
+    textarea { min-width: 24rem; max-width: 100%; min-height: 5rem; padding: .45rem; }
+  </style>
+</head>
+<body>
+  <h1>TraceWeaver Hub</h1>
+  <p class="muted">Local analyst view. This page reads validated run metadata and completion notifications; it does not create evidence.</p>
+  <section aria-labelledby="nodes-heading">
+    <h2 id="nodes-heading">Registered Node inventory</h2>
+    <p class="muted">Registered Node metadata is descriptive and unauthenticated; it does not establish trust, health, or connectivity. Capability names and details are untrusted display text.</p>
+    <button id="load-nodes" type="button">Load Node inventory</button>
+    <output id="nodes-status" role="status" aria-live="polite"></output>
+    <table id="node-inventory" hidden>
+      <thead><tr><th>Node ID</th><th>Version</th><th>Platform / architecture</th><th>Adapters</th><th>Capture capabilities</th><th>Environment capabilities</th><th>Heartbeats</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="nodes-empty" class="muted" hidden>No registered Nodes.</p>
+  </section>
+  <section aria-labelledby="sessions-heading">
+    <h2 id="sessions-heading">Active Hub ingestion sessions</h2>
+    <p class="muted">This is a manual in-memory snapshot. It does not poll, start or finalize a run, contact or control a Node, or expose collector payloads or evidence.</p>
+    <button id="load-sessions" type="button">Load active sessions</button>
+    <output id="sessions-status" role="status" aria-live="polite"></output>
+    <table id="ingestion-sessions" hidden>
+      <thead><tr><th>Node ID</th><th>Run ID</th><th>Stored records</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="sessions-empty" class="muted" hidden>No active Hub ingestion sessions.</p>
+  </section>
+  <section aria-labelledby="recipe-preview-heading">
+    <h2 id="recipe-preview-heading">Capture recipe preview</h2>
+    <p class="muted">This is a non-dispatching preview. It does not start a run, it does not contact or control a Node, and it does not persist a recipe.</p>
+    <form id="recipe-preview-form">
+      <label for="recipe-node-id">Node ID</label>
+      <input id="recipe-node-id" name="node-id" autocomplete="off" maxlength="256" pattern="[A-Za-z0-9._-]+" required>
+      <label for="recipe-target">Target</label>
+      <input id="recipe-target" name="target" autocomplete="off" maxlength="4096" required>
+      <label for="recipe-capabilities">Requested capabilities (one per line)</label>
+      <textarea id="recipe-capabilities" name="capabilities" autocomplete="off" placeholder="files.write&#10;network.connect"></textarea>
+      <label for="recipe-string-bytes">String bytes</label>
+      <input id="recipe-string-bytes" name="string-bytes" type="number" min="0" max="1048576" step="1" value="0" required>
+      <label for="recipe-memory-bytes">Memory bytes</label>
+      <input id="recipe-memory-bytes" name="memory-bytes" type="number" min="0" max="16777216" step="1" value="0" required>
+      <label for="recipe-stack-frames">Stack frames</label>
+      <input id="recipe-stack-frames" name="stack-frames" type="number" min="0" max="256" step="1" value="0" required>
+      <label for="recipe-timeout-seconds">Timeout seconds</label>
+      <input id="recipe-timeout-seconds" name="timeout-seconds" type="number" min="0" max="86400" step="1" value="0" required>
+      <button type="submit">Preview recipe</button>
+    </form>
+    <output id="recipe-preview-status" role="status" aria-live="polite"></output>
+    <div id="recipe-preview-result" class="panel" hidden>
+      <h3>Validated recipe preview</h3>
+      <p class="muted">Preview only: no run was created, no Node was controlled, and no recipe was persisted.</p>
+      <dl id="recipe-preview-summary" class="summary"></dl>
+      <div id="recipe-preview-capabilities" class="summary spaced"></div>
+      <dl id="recipe-preview-limits" class="summary spaced"></dl>
+    </div>
+  </section>
+  <section aria-labelledby="runs-heading">
+    <h2 id="runs-heading">Runs by target SHA-256</h2>
+    <form id="run-form">
+      <label for="sha256">Target SHA-256</label>
+      <input id="sha256" name="sha256" inputmode="latin" autocomplete="off" maxlength="64" pattern="[0-9a-fA-F]{64}" required>
+      <button type="submit">Find runs</button>
+    </form>
+    <output id="status" role="status" aria-live="polite"></output>
+    <table id="runs" hidden>
+      <thead><tr><th>Storage Node</th><th>Storage Run</th><th>Manifest Run</th><th>Managed Node</th><th>Target</th><th>Records</th><th>Completed</th><th>Details</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="empty" class="muted" hidden>No matching runs.</p>
+  </section>
+  <section id="details" class="panel" aria-labelledby="details-heading" hidden>
+    <h2 id="details-heading">Run details</h2>
+    <output id="details-status" role="status" aria-live="polite"></output>
+    <div id="detail-body" hidden>
+      <dl id="run-summary" class="summary"></dl>
+      <div id="mapping-body" class="spaced" hidden>
+        <h3>Verified static mappings</h3>
+        <p class="muted">Select a module SHA-256 to inspect existing verified mappings. This view never creates or infers mappings.</p>
+        <form id="mapping-form">
+          <label for="module-sha256">Module SHA-256</label>
+          <input id="module-sha256" name="module-sha256" inputmode="latin" autocomplete="off" maxlength="64" pattern="[0-9a-fA-F]{64}" list="module-sha256-options" required>
+          <datalist id="module-sha256-options"></datalist>
+          <button type="submit">Load mappings</button>
+        </form>
+        <output id="mapping-status" role="status" aria-live="polite"></output>
+        <table id="mappings" hidden>
+          <thead><tr><th>Mapping</th><th>Evidence</th><th>Module</th><th>RVA</th><th>Frame</th><th>Function</th><th>Provenance</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p id="mapping-empty" class="muted" hidden>No verified mappings for this module.</p>
+      </div>
+      <div id="report-body" class="spaced" hidden>
+        <h3>Deterministic report</h3>
+        <p class="muted">This is stored report content. The GUI does not create findings, hypotheses, correlations, or security conclusions.</p>
+        <dl id="report-summary" class="summary"></dl>
+        <div id="inventory" class="spaced"></div>
+        <div id="modules" class="spaced"></div>
+        <div id="interpretations" class="spaced"></div>
+      </div>
+    </div>
+  </section>
+  <section aria-labelledby="live-heading">
+    <h2 id="live-heading">Live status</h2>
+    <p id="live-status" class="muted">Connecting to completion notifications…</p>
+  </section>
+  <script>
+  (() => {
+    "use strict";
+    const MAX_SHA256_BYTES = 64;
+    const MAX_RESPONSE_BYTES = 1024 * 1024;
+    const MAX_RUNS = 256;
+    const MAX_REPORT_ITEMS = 256;
+    const MAX_NODE_INVENTORY = 256;
+    const MAX_INGESTION_SESSIONS = 256;
+    const MAX_HUB_RUN_RECORDS = 100000;
+    const MAX_NODE_ID_BYTES = 256;
+    const MAX_RUN_ID_BYTES = 256;
+    const MAX_NODE_VERSION_BYTES = 128;
+    const MAX_PLATFORM_BYTES = 32;
+    const MAX_ARCHITECTURE_BYTES = 64;
+    const MAX_NODE_ADAPTERS = 8;
+    const MAX_NODE_ADAPTER_BYTES = 32;
+    const MAX_NODE_CAPABILITIES = 64;
+    const MAX_CAPABILITY_NAME_BYTES = 128;
+    const MAX_CAPABILITY_DETAIL_BYTES = 512;
+    const MAX_RECIPE_TARGET_BYTES = 4096;
+    const MAX_RECIPE_STRING_BYTES = 1024 * 1024;
+    const MAX_RECIPE_MEMORY_BYTES = 16 * 1024 * 1024;
+    const MAX_RECIPE_STACK_FRAMES = 256;
+    const MAX_RECIPE_TIMEOUT_SECONDS = 24 * 60 * 60;
+    let selectedRun = null;
+    let runSearchGeneration = 0;
+    let mappingRequestGeneration = 0;
+    let selectionGeneration = 0;
+    const nodesStatus = document.getElementById("nodes-status");
+    const nodeTable = document.getElementById("node-inventory");
+    const nodeRows = nodeTable.querySelector("tbody");
+    const nodesEmpty = document.getElementById("nodes-empty");
+    const sessionsStatus = document.getElementById("sessions-status");
+    const sessionsTable = document.getElementById("ingestion-sessions");
+    const sessionRows = sessionsTable.querySelector("tbody");
+    const sessionsEmpty = document.getElementById("sessions-empty");
+    const recipePreviewForm = document.getElementById("recipe-preview-form");
+    const recipeNodeId = document.getElementById("recipe-node-id");
+    const recipeTarget = document.getElementById("recipe-target");
+    const recipeCapabilities = document.getElementById("recipe-capabilities");
+    const recipeStringBytes = document.getElementById("recipe-string-bytes");
+    const recipeMemoryBytes = document.getElementById("recipe-memory-bytes");
+    const recipeStackFrames = document.getElementById("recipe-stack-frames");
+    const recipeTimeoutSeconds = document.getElementById("recipe-timeout-seconds");
+    const recipePreviewStatus = document.getElementById("recipe-preview-status");
+    const recipePreviewResult = document.getElementById("recipe-preview-result");
+    const recipePreviewSummary = document.getElementById("recipe-preview-summary");
+    const recipePreviewCapabilities = document.getElementById("recipe-preview-capabilities");
+    const recipePreviewLimits = document.getElementById("recipe-preview-limits");
+    const status = document.getElementById("status");
+    const table = document.getElementById("runs");
+    const rows = table.querySelector("tbody");
+    const empty = document.getElementById("empty");
+    const liveStatus = document.getElementById("live-status");
+    const details = document.getElementById("details");
+    const detailStatus = document.getElementById("details-status");
+    const detailBody = document.getElementById("detail-body");
+    const runSummary = document.getElementById("run-summary");
+    const mappingBody = document.getElementById("mapping-body");
+    const mappingForm = document.getElementById("mapping-form");
+    const moduleSha256 = document.getElementById("module-sha256");
+    const moduleSha256Options = document.getElementById("module-sha256-options");
+    const mappingStatus = document.getElementById("mapping-status");
+    const mappingTable = document.getElementById("mappings");
+    const mappingRows = mappingTable.querySelector("tbody");
+    const mappingEmpty = document.getElementById("mapping-empty");
+    const reportBody = document.getElementById("report-body");
+    const reportSummary = document.getElementById("report-summary");
+    const inventory = document.getElementById("inventory");
+    const modules = document.getElementById("modules");
+    const interpretations = document.getElementById("interpretations");
+    const setStatus = (message, error = false) => {
+      status.textContent = message;
+      status.className = error ? "error" : "";
+    };
+    const setDetailStatus = (message, error = false) => {
+      detailStatus.textContent = message;
+      detailStatus.className = error ? "error" : "";
+    };
+    const setMappingStatus = (message, error = false) => {
+      mappingStatus.textContent = message;
+      mappingStatus.className = error ? "error" : "";
+    };
+    const setNodesStatus = (message, error = false) => {
+      nodesStatus.textContent = message;
+      nodesStatus.className = error ? "error" : "";
+    };
+    const setRecipePreviewStatus = (message, error = false) => {
+      recipePreviewStatus.textContent = message;
+      recipePreviewStatus.className = error ? "error" : "";
+    };
+    const setSessionsStatus = (message, error = false) => {
+      sessionsStatus.textContent = message;
+      sessionsStatus.className = error ? "error" : "";
+    };
+    const clearChildren = (element) => {
+      while (element.firstChild) element.removeChild(element.firstChild);
+    };
+    const clearRuns = () => {
+      clearChildren(rows);
+      table.hidden = true;
+      empty.hidden = true;
+    };
+    const clearMappings = () => {
+      clearChildren(mappingRows);
+      mappingTable.hidden = true;
+      mappingEmpty.hidden = true;
+      setMappingStatus("");
+    };
+    const clearNodes = () => {
+      clearChildren(nodeRows);
+      nodeTable.hidden = true;
+      nodesEmpty.hidden = true;
+    };
+    const clearSessions = () => {
+      clearChildren(sessionRows);
+      sessionsTable.hidden = true;
+      sessionsEmpty.hidden = true;
+    };
+    const addCell = (row, value) => {
+      const cell = document.createElement("td");
+      cell.textContent = String(value ?? "");
+      row.appendChild(cell);
+    };
+    const addDefinition = (list, label, value) => {
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const description = document.createElement("dd");
+      description.textContent = String(value ?? "");
+      list.append(term, description);
+    };
+    const addListSection = (parent, heading, values, formatter) => {
+      const section = document.createElement("section");
+      const title = document.createElement("h4");
+      title.textContent = heading;
+      section.appendChild(title);
+      const list = document.createElement("ul");
+      if (!Array.isArray(values) || values.length === 0) {
+        const item = document.createElement("li");
+        item.textContent = "None";
+        list.appendChild(item);
+      } else {
+        values.slice(0, MAX_REPORT_ITEMS).forEach((value) => {
+          const item = document.createElement("li");
+          item.textContent = formatter(value);
+          list.appendChild(item);
+        });
+      }
+      section.appendChild(list);
+      parent.appendChild(section);
+    };
+    const readJson = async (path, options = {}) => {
+      const response = await fetch(path, {
+        ...options,
+        headers: { Accept: "application/json", ...(options.headers || {}) },
+      });
+      if (!response.ok) throw new Error("Hub request failed (" + response.status + ")");
+      if (response.body === null) throw new Error("Hub response body is unavailable");
+      const reader = response.body.getReader();
+      const chunks = [];
+      let totalBytes = 0;
+      for (;;) {
+        const next = await reader.read();
+        if (next.done) break;
+        totalBytes += next.value.byteLength;
+        if (totalBytes > MAX_RESPONSE_BYTES) {
+          await reader.cancel();
+          throw new Error("response exceeds the bounded GUI limit");
+        }
+        chunks.push(next.value);
+      }
+      const body = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
+      return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    };
+    const validateRuns = (payload) => {
+      if (!payload || payload.api_version !== 1 || !Array.isArray(payload.runs) || payload.runs.length > MAX_RUNS) {
+        throw new Error("invalid bounded Hub response");
+      }
+      payload.runs.forEach(validateRunIdentity);
+      return payload;
+    };
+    const boundedString = (value, maxBytes, required = true) => {
+      if (typeof value !== "string" || (required && value.length === 0)) return false;
+      return new TextEncoder().encode(value).byteLength <= maxBytes;
+    };
+    const boundedPathSegment = (value, maximum) => boundedString(value, maximum) && /^[A-Za-z0-9._-]+$/.test(value) && value !== "." && value !== "..";
+    const validateRunIdentity = (payload) => {
+      if (!payload || typeof payload !== "object" || Array.isArray(payload) || !boundedPathSegment(payload.node_id, MAX_NODE_ID_BYTES) || !boundedPathSegment(payload.run_id, MAX_RUN_ID_BYTES)) {
+        throw new Error("invalid bounded storage locator aliases");
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, "storage_locator")) {
+        const locator = payload.storage_locator;
+        if (!locator || typeof locator !== "object" || Array.isArray(locator) || locator.node_id !== payload.node_id || locator.run_id !== payload.run_id || !boundedPathSegment(locator.node_id, MAX_NODE_ID_BYTES) || !boundedPathSegment(locator.run_id, MAX_RUN_ID_BYTES)) {
+          throw new Error("invalid or conflicting storage locator");
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, "manifest_identity")) {
+        const identity = payload.manifest_identity;
+        if (!identity || typeof identity !== "object" || Array.isArray(identity) || !boundedString(identity.run_id, MAX_RUN_ID_BYTES) || !(identity.managed_node_id === null || boundedString(identity.managed_node_id, MAX_NODE_ID_BYTES))) {
+          throw new Error("invalid manifest identity");
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, "bundle_content_identity")) {
+        const identity = payload.bundle_content_identity;
+        if (!identity || typeof identity !== "object" || Array.isArray(identity) || identity.algorithm !== "sha256" || !/^[0-9a-f]{64}$/.test(identity.digest || "")) {
+          throw new Error("invalid bundle content identity");
+        }
+      }
+      return payload;
+    };
+    const assertSameRunIdentity = (expected, actual) => {
+      const fields = ["storage_locator", "manifest_identity", "bundle_content_identity"];
+      const sameValue = (field, left, right) => {
+        if (field === "storage_locator") {
+          return left.node_id === right.node_id && left.run_id === right.run_id;
+        }
+        if (field === "manifest_identity") {
+          return left.run_id === right.run_id && left.managed_node_id === right.managed_node_id;
+        }
+        return left.algorithm === right.algorithm && left.digest === right.digest;
+      };
+      for (const field of fields) {
+        const expectedHas = Object.prototype.hasOwnProperty.call(expected, field);
+        const actualHas = Object.prototype.hasOwnProperty.call(actual, field);
+        if (expectedHas !== actualHas || (expectedHas && !sameValue(field, expected[field], actual[field]))) {
+          throw new Error("Hub response identity changed: " + field);
+        }
+      }
+    };
+    const validateIngestionSessions = (payload) => {
+      if (!payload || typeof payload !== "object" || Array.isArray(payload) || payload.api_version !== 1 || !Array.isArray(payload.sessions) || payload.sessions.length > MAX_INGESTION_SESSIONS) {
+        throw new Error("invalid bounded active-session response");
+      }
+      for (const session of payload.sessions) {
+        if (!session || typeof session !== "object" || Array.isArray(session) || !boundedPathSegment(session.node_id, MAX_NODE_ID_BYTES) || !boundedPathSegment(session.run_id, MAX_RUN_ID_BYTES) || !Number.isSafeInteger(session.record_count) || session.record_count < 0 || session.record_count > MAX_HUB_RUN_RECORDS) {
+          throw new Error("invalid bounded active-session entry");
+        }
+      }
+      return payload;
+    };
+    const validateNodeCapability = (capability) => {
+      if (!capability || typeof capability !== "object" || Array.isArray(capability) || !boundedString(capability.name, MAX_CAPABILITY_NAME_BYTES) || !["available", "unavailable", "unsupported"].includes(capability.status)) {
+        throw new Error("invalid bounded Node capability");
+      }
+      if (capability.detail !== undefined && !boundedString(capability.detail, MAX_CAPABILITY_DETAIL_BYTES)) {
+        throw new Error("invalid bounded Node capability detail");
+      }
+      return capability;
+    };
+    const validateNodes = (payload) => {
+      if (!payload || payload.api_version !== 1 || !Array.isArray(payload.nodes) || payload.nodes.length > MAX_NODE_INVENTORY) {
+        throw new Error("invalid bounded Node inventory response");
+      }
+      for (const node of payload.nodes) {
+        if (!node || typeof node !== "object" || Array.isArray(node) || !boundedString(node.node_id, MAX_NODE_ID_BYTES) || !boundedString(node.node_version, MAX_NODE_VERSION_BYTES) || !boundedString(node.platform, MAX_PLATFORM_BYTES) || !boundedString(node.architecture, MAX_ARCHITECTURE_BYTES) || !Array.isArray(node.capture_adapters) || node.capture_adapters.length > MAX_NODE_ADAPTERS || node.capture_adapters.some((adapter) => !boundedString(adapter, MAX_NODE_ADAPTER_BYTES)) || !Array.isArray(node.capture_capabilities) || node.capture_capabilities.length > MAX_NODE_CAPABILITIES || !Array.isArray(node.environment_capabilities) || node.environment_capabilities.length > MAX_NODE_CAPABILITIES || !Number.isSafeInteger(node.heartbeat_count) || node.heartbeat_count < 0) {
+          throw new Error("invalid bounded Node entry");
+        }
+        node.capture_capabilities.forEach(validateNodeCapability);
+        node.environment_capabilities.forEach(validateNodeCapability);
+      }
+      return payload;
+    };
+    const formatNodeCapabilities = (capabilities) => capabilities.length === 0 ? "None" : capabilities.map((capability) => capability.name + " [" + capability.status + "]" + (capability.detail === undefined ? "" : " — " + capability.detail)).join("\n");
+    const validateRecipeNumber = (value, maximum) => Number.isSafeInteger(value) && value >= 0 && value <= maximum;
+    const validateRecipeCapabilities = (values) => {
+      if (!Array.isArray(values) || values.length > MAX_NODE_CAPABILITIES || values.some((value) => !boundedString(value, MAX_CAPABILITY_NAME_BYTES))) {
+        throw new Error("invalid bounded recipe capabilities");
+      }
+      return values;
+    };
+    const validateRecipePreview = (payload, nodeId) => {
+      if (!payload || typeof payload !== "object" || Array.isArray(payload) || payload.api_version !== 1 || payload.node_id !== nodeId || payload.preview !== true || payload.dispatched !== false || payload.run_created !== false || payload.node_controlled !== false) {
+        throw new Error("invalid non-dispatching recipe preview");
+      }
+      validateRecipeCapabilities(payload.requested_capabilities);
+      validateRecipeCapabilities(payload.enabled_capabilities);
+      validateRecipeCapabilities(payload.unavailable_capabilities);
+      if (!validateRecipeNumber(payload.string_bytes, MAX_RECIPE_STRING_BYTES) || !validateRecipeNumber(payload.memory_bytes, MAX_RECIPE_MEMORY_BYTES) || !validateRecipeNumber(payload.stack_frames, MAX_RECIPE_STACK_FRAMES) || !validateRecipeNumber(payload.timeout_seconds, MAX_RECIPE_TIMEOUT_SECONDS)) {
+        throw new Error("invalid bounded recipe preview limits");
+      }
+      return payload;
+    };
+    const readRecipeNumber = (input, maximum, label) => {
+      const value = Number(input.value);
+      if (!validateRecipeNumber(value, maximum)) throw new Error(label + " must be a bounded non-negative integer");
+      return value;
+    };
+    const recipeRequestFromForm = () => {
+      const nodeId = recipeNodeId.value.trim();
+      const target = recipeTarget.value.trim();
+      if (!/^[A-Za-z0-9._-]+$/.test(nodeId) || !boundedString(nodeId, MAX_NODE_ID_BYTES) || nodeId === "." || nodeId === "..") {
+        throw new Error("Node ID must be a bounded path-safe identifier");
+      }
+      if (!boundedString(target, MAX_RECIPE_TARGET_BYTES)) throw new Error("Target must be non-empty and within the bounded limit");
+      const capabilities = recipeCapabilities.value.split(/\r?\n/).map((value) => value.trim());
+      if (capabilities.length === 1 && capabilities[0] === "") capabilities.length = 0;
+      if (capabilities.length > MAX_NODE_CAPABILITIES || capabilities.some((value) => !boundedString(value, MAX_CAPABILITY_NAME_BYTES))) {
+        throw new Error("Requested capabilities must be non-empty and bounded (one per line)");
+      }
+      return {
+        nodeId,
+        request: {
+          target,
+          requested_capabilities: capabilities,
+          string_bytes: readRecipeNumber(recipeStringBytes, MAX_RECIPE_STRING_BYTES, "String bytes"),
+          memory_bytes: readRecipeNumber(recipeMemoryBytes, MAX_RECIPE_MEMORY_BYTES, "Memory bytes"),
+          stack_frames: readRecipeNumber(recipeStackFrames, MAX_RECIPE_STACK_FRAMES, "Stack frames"),
+          timeout_seconds: readRecipeNumber(recipeTimeoutSeconds, MAX_RECIPE_TIMEOUT_SECONDS, "Timeout seconds"),
+        },
+      };
+    };
+    const clearRecipePreview = () => {
+      clearChildren(recipePreviewSummary);
+      clearChildren(recipePreviewCapabilities);
+      clearChildren(recipePreviewLimits);
+      recipePreviewResult.hidden = true;
+    };
+    const renderRecipePreview = (payload, request) => {
+      clearRecipePreview();
+      addDefinition(recipePreviewSummary, "Node", payload.node_id);
+      addDefinition(recipePreviewSummary, "Target", request.target);
+      addDefinition(recipePreviewSummary, "Dispatch", payload.dispatched ? "unexpected" : "not dispatched");
+      addDefinition(recipePreviewSummary, "Run", payload.run_created ? "unexpected" : "not created");
+      addDefinition(recipePreviewSummary, "Node control", payload.node_controlled ? "unexpected" : "not performed");
+      addListSection(recipePreviewCapabilities, "Requested capabilities", payload.requested_capabilities, (value) => value);
+      addListSection(recipePreviewCapabilities, "Enabled capabilities", payload.enabled_capabilities, (value) => value);
+      addListSection(recipePreviewCapabilities, "Unavailable capabilities", payload.unavailable_capabilities, (value) => value);
+      addDefinition(recipePreviewLimits, "String bytes", payload.string_bytes);
+      addDefinition(recipePreviewLimits, "Memory bytes", payload.memory_bytes);
+      addDefinition(recipePreviewLimits, "Stack frames", payload.stack_frames);
+      addDefinition(recipePreviewLimits, "Timeout seconds", payload.timeout_seconds);
+      recipePreviewResult.hidden = false;
+    };
+    const showRecipePreview = async (event) => {
+      event.preventDefault();
+      clearRecipePreview();
+      try {
+        const { nodeId, request } = recipeRequestFromForm();
+        setRecipePreviewStatus("Loading non-dispatching recipe preview…");
+        const payload = validateRecipePreview(await readJson("/api/v1/nodes/" + encodeURIComponent(nodeId) + "/recipe-preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+        }), nodeId);
+        renderRecipePreview(payload, request);
+        setRecipePreviewStatus("Loaded validated recipe preview. No run was started and no Node was contacted or controlled.");
+      } catch (error) {
+        setRecipePreviewStatus(error instanceof Error ? error.message : "Hub request failed.", true);
+      }
+    };
+    const showNodeInventory = async () => {
+      clearNodes();
+      setNodesStatus("Loading registered Node inventory…");
+      try {
+        const payload = validateNodes(await readJson("/api/v1/nodes"));
+        payload.nodes.forEach((node) => {
+          const row = document.createElement("tr");
+          addCell(row, node.node_id);
+          addCell(row, node.node_version);
+          addCell(row, node.platform + " / " + node.architecture);
+          addCell(row, node.capture_adapters.length === 0 ? "None" : node.capture_adapters.join(", "));
+          addCell(row, formatNodeCapabilities(node.capture_capabilities));
+          addCell(row, formatNodeCapabilities(node.environment_capabilities));
+          addCell(row, node.heartbeat_count);
+          nodeRows.appendChild(row);
+        });
+        nodeTable.hidden = payload.nodes.length === 0;
+        nodesEmpty.hidden = payload.nodes.length !== 0;
+        setNodesStatus("Loaded " + payload.nodes.length + " registered Node" + (payload.nodes.length === 1 ? "" : "s") + ". Metadata is descriptive and unauthenticated.");
+      } catch (error) {
+        clearNodes();
+        setNodesStatus(error instanceof Error ? error.message : "Hub request failed.", true);
+      }
+    };
+    const showIngestionSessions = async () => {
+      clearSessions();
+      setSessionsStatus("Loading active Hub ingestion-session snapshot…");
+      try {
+        const payload = validateIngestionSessions(await readJson("/api/v1/sessions"));
+        payload.sessions.forEach((session) => {
+          const row = document.createElement("tr");
+          addCell(row, session.node_id);
+          addCell(row, session.run_id);
+          addCell(row, session.record_count);
+          sessionRows.appendChild(row);
+        });
+        sessionsTable.hidden = payload.sessions.length === 0;
+        sessionsEmpty.hidden = payload.sessions.length !== 0;
+        setSessionsStatus("Loaded " + payload.sessions.length + " active session" + (payload.sessions.length === 1 ? "" : "s") + ". This is a manual in-memory snapshot only.");
+      } catch (error) {
+        clearSessions();
+        setSessionsStatus(error instanceof Error ? error.message : "Hub request failed.", true);
+      }
+    };
+    const validateDetail = (payload) => {
+      if (!payload || payload.api_version !== 1 || typeof payload.target_sha256 !== "string" || !payload.bundle_content_identity) {
+        throw new Error("invalid bounded run-detail response");
+      }
+      return validateRunIdentity(payload);
+    };
+    const validateReport = (payload) => {
+      if (!payload || payload.api_version !== 1 || !payload.target || !payload.run || !payload.inventory || !payload.diagnostics || !Array.isArray(payload.modules) || !Array.isArray(payload.findings) || !Array.isArray(payload.hypotheses) || !Array.isArray(payload.deterministic_correlations) || !Array.isArray(payload.analyst_correlations)) {
+        throw new Error("invalid bounded report response");
+      }
+      if ([payload.modules, payload.findings, payload.hypotheses, payload.deterministic_correlations, payload.analyst_correlations].some((values) => values.length > MAX_REPORT_ITEMS)) {
+        throw new Error("report exceeds the bounded GUI limit");
+      }
+      return validateRunIdentity(payload);
+    };
+    const validateMappings = (payload, selected, sha256) => {
+      const nodeId = selected.nodeId;
+      const runId = selected.runId;
+      if (!payload || payload.api_version !== 1 || payload.node_id !== nodeId || payload.run_id !== runId || payload.module_sha256 !== sha256.toLowerCase() || !Array.isArray(payload.mappings) || payload.mappings.length > MAX_REPORT_ITEMS) {
+        throw new Error("invalid bounded mapping response");
+      }
+      validateRunIdentity(payload);
+      assertSameRunIdentity(selected.identity, payload);
+      for (const mapping of payload.mappings) {
+        if (!mapping || typeof mapping !== "object" || typeof mapping.mapping_id !== "string" || typeof mapping.evidence_id !== "string" || typeof mapping.mapping_evidence_id !== "string" || mapping.module_id !== "sha256:" + sha256.toLowerCase() || typeof mapping.rva !== "string" || !/^0x[0-9a-f]+$/i.test(mapping.rva) || (mapping.frame_position !== null && (!Number.isSafeInteger(mapping.frame_position) || mapping.frame_position < 0)) || typeof mapping.function_id !== "string" || typeof mapping.mapper_backend !== "string" || typeof mapping.mapper_version !== "string" || typeof mapping.verification_basis !== "string") {
+          throw new Error("invalid verified mapping entry");
+        }
+      }
+      return payload;
+    };
+    const showMappings = async () => {
+      const requestGeneration = ++mappingRequestGeneration;
+      clearMappings();
+      if (selectedRun === null) {
+        setMappingStatus("Select a validated run before loading mappings.", true);
+        return;
+      }
+      const { nodeId, runId } = selectedRun;
+      const sha256 = moduleSha256.value.trim();
+      if (sha256.length !== MAX_SHA256_BYTES || !/^[0-9a-fA-F]{64}$/.test(sha256)) {
+        setMappingStatus("Enter exactly 64 hexadecimal module SHA-256 characters.", true);
+        return;
+      }
+      setMappingStatus("Loading verified mappings…");
+      try {
+        const payload = validateMappings(await readJson("/api/v1/runs/" + encodeURIComponent(nodeId) + "/" + encodeURIComponent(runId) + "/mappings?module_sha256=" + encodeURIComponent(sha256)), selectedRun, sha256);
+        if (requestGeneration !== mappingRequestGeneration) return;
+        payload.mappings.forEach((mapping) => {
+          const row = document.createElement("tr");
+          addCell(row, mapping.mapping_id);
+          addCell(row, mapping.evidence_id + " / " + mapping.mapping_evidence_id);
+          addCell(row, mapping.module_id);
+          addCell(row, mapping.rva);
+          addCell(row, mapping.frame_position === null ? "none" : mapping.frame_position);
+          addCell(row, mapping.function_id);
+          addCell(row, mapping.mapper_backend + " " + mapping.mapper_version + " — " + mapping.verification_basis);
+          mappingRows.appendChild(row);
+        });
+        mappingTable.hidden = payload.mappings.length === 0;
+        mappingEmpty.hidden = payload.mappings.length !== 0;
+        setMappingStatus("Loaded " + payload.mappings.length + " verified mapping" + (payload.mappings.length === 1 ? "" : "s") + ".");
+      } catch (error) {
+        if (requestGeneration !== mappingRequestGeneration) return;
+        clearMappings();
+        setMappingStatus(error instanceof Error ? error.message : "Hub request failed.", true);
+      }
+    };
+    const showRunDetail = async (run) => {
+      const nodeId = run.storage_locator ? run.storage_locator.node_id : run.node_id;
+      const runId = run.storage_locator ? run.storage_locator.run_id : run.run_id;
+      const currentSelectionGeneration = ++selectionGeneration;
+      mappingRequestGeneration += 1;
+      selectedRun = null;
+      details.hidden = false;
+      detailBody.hidden = true;
+      mappingBody.hidden = true;
+      reportBody.hidden = true;
+      clearMappings();
+      moduleSha256.value = "";
+      clearChildren(moduleSha256Options);
+      clearChildren(runSummary);
+      clearChildren(reportSummary);
+      clearChildren(inventory);
+      clearChildren(modules);
+      clearChildren(interpretations);
+      setDetailStatus("Loading " + nodeId + "/" + runId + "…");
+      try {
+        const encodedNode = encodeURIComponent(nodeId);
+        const encodedRun = encodeURIComponent(runId);
+        const [detail, report] = await Promise.all([
+          readJson("/api/v1/runs/" + encodedNode + "/" + encodedRun),
+          readJson("/api/v1/runs/" + encodedNode + "/" + encodedRun + "/report"),
+        ]);
+        if (currentSelectionGeneration !== selectionGeneration) return;
+        validateDetail(detail);
+        validateReport(report);
+        assertSameRunIdentity(run, detail);
+        assertSameRunIdentity(detail, report);
+        selectedRun = { nodeId, runId, identity: detail };
+        addDefinition(runSummary, "Storage Node", detail.node_id);
+        addDefinition(runSummary, "Storage Run", detail.run_id);
+        addDefinition(runSummary, "Manifest Run", detail.manifest_identity ? detail.manifest_identity.run_id : "Not supplied by this API version");
+        addDefinition(runSummary, "Managed Node", detail.manifest_identity ? (detail.manifest_identity.managed_node_id || "Not declared by bundle") : "Not supplied by this API version");
+        addDefinition(runSummary, "Target", detail.target_path);
+        addDefinition(runSummary, "Target SHA-256", detail.target_sha256);
+        addDefinition(runSummary, "Status", detail.completed ? "completed" : "incomplete — evidence may be incomplete");
+        addDefinition(runSummary, "Records", detail.record_count);
+        addDefinition(runSummary, "Content identity", String(detail.bundle_content_identity.algorithm || "") + ":" + String(detail.bundle_content_identity.digest || ""));
+        addDefinition(runSummary, "Diagnostics", String(detail.diagnostics.total || 0) + " total (" + String(detail.diagnostics.warnings || 0) + " warnings, " + String(detail.diagnostics.errors || 0) + " errors)");
+        addDefinition(reportSummary, "Report target", report.target.path);
+        addDefinition(reportSummary, "Report records", report.run.record_count);
+        addDefinition(reportSummary, "Static mappings", String(report.static_mapping_coverage.verified_mappings || 0) + " verified");
+        addDefinition(reportSummary, "Evidence status", report.incomplete_evidence ? "incomplete" : "complete");
+        const moduleHashes = report.modules.map((module) => typeof module.sha256 === "string" && /^[0-9a-fA-F]{64}$/.test(module.sha256) ? module.sha256.toLowerCase() : null).filter((value, index, values) => value !== null && values.indexOf(value) === index).slice(0, MAX_REPORT_ITEMS);
+        moduleHashes.forEach((hash) => {
+          const option = document.createElement("option");
+          option.value = hash;
+          moduleSha256Options.appendChild(option);
+        });
+        mappingBody.hidden = false;
+        const inventoryValues = Object.entries(report.inventory).map(([key, value]) => key + ": " + value);
+        addListSection(inventory, "Evidence inventory", inventoryValues, (value) => value);
+        addListSection(modules, "Modules", report.modules, (module) => String(module.name || "(unnamed)") + " — " + String(module.module_id || "no module ID"));
+        addListSection(interpretations, "Deterministic correlations", report.deterministic_correlations, (value) => String(value.correlation_id || "(unnamed)") + ": " + String(value.relationship || "relationship unavailable"));
+        addListSection(interpretations, "Analyst-authored correlations", report.analyst_correlations, (value) => String(value.correlation_id || "(unnamed)") + ": " + String(value.relationship || "relationship unavailable"));
+        addListSection(interpretations, "Analyst-authored findings", report.findings, (value) => String(value.finding_id || "(unnamed)") + " [" + String(value.severity || "unspecified") + "]: " + String(value.claim || "claim unavailable"));
+        addListSection(interpretations, "Analyst-authored hypotheses", report.hypotheses, (value) => String(value.hypothesis_id || "(unnamed)") + ": " + String(value.claim || "claim unavailable"));
+        detailBody.hidden = false;
+        reportBody.hidden = false;
+        setDetailStatus("Loaded saved run from storage locator " + detail.node_id + "/" + detail.run_id + ".");
+        details.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (error) {
+        if (currentSelectionGeneration !== selectionGeneration) return;
+        selectedRun = null;
+        setDetailStatus(error instanceof Error ? error.message : "Hub request failed.", true);
+      }
+    };
+    const loadRuns = async (event) => {
+      event.preventDefault();
+      const requestGeneration = ++runSearchGeneration;
+      mappingRequestGeneration += 1;
+      selectionGeneration += 1;
+      clearRuns();
+      selectedRun = null;
+      details.hidden = true;
+      const hash = document.getElementById("sha256").value.trim();
+      if (hash.length !== MAX_SHA256_BYTES || !/^[0-9a-fA-F]{64}$/.test(hash)) {
+        setStatus("Enter exactly 64 hexadecimal SHA-256 characters.", true);
+        return;
+      }
+      setStatus("Loading validated run metadata…");
+      try {
+        const payload = validateRuns(await readJson("/api/v1/binaries/" + encodeURIComponent(hash) + "/runs"));
+        if (requestGeneration !== runSearchGeneration) return;
+        for (const run of payload.runs) {
+          if (!run || typeof run !== "object") continue;
+          const storageNode = run.storage_locator ? run.storage_locator.node_id : run.node_id;
+          const storageRun = run.storage_locator ? run.storage_locator.run_id : run.run_id;
+          const row = document.createElement("tr");
+          addCell(row, storageNode);
+          addCell(row, storageRun);
+          addCell(row, run.manifest_identity ? run.manifest_identity.run_id : "Not supplied by this API version");
+          addCell(row, run.manifest_identity ? (run.manifest_identity.managed_node_id || "Not declared by bundle") : "Not supplied by this API version");
+          addCell(row, run.target_path);
+          addCell(row, run.record_count);
+          addCell(row, run.completed ? "yes" : "no");
+          const actionCell = document.createElement("td");
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = "Open";
+          button.addEventListener("click", () => showRunDetail(run));
+          actionCell.appendChild(button);
+          row.appendChild(actionCell);
+          rows.appendChild(row);
+        }
+        const count = payload.runs.length;
+        table.hidden = count === 0;
+        empty.hidden = count !== 0;
+        setStatus("Found " + count + " run" + (count === 1 ? "" : "s") + ".");
+      } catch (error) {
+        if (requestGeneration !== runSearchGeneration) return;
+        clearRuns();
+        setStatus(error instanceof Error ? error.message : "Hub request failed.", true);
+      }
+    };
+    document.getElementById("run-form").addEventListener("submit", loadRuns);
+    document.getElementById("sha256").addEventListener("input", () => {
+      runSearchGeneration += 1;
+      mappingRequestGeneration += 1;
+      selectionGeneration += 1;
+      selectedRun = null;
+      clearRuns();
+      details.hidden = true;
+      setStatus("Binary selection changed. Load runs again.");
+    });
+    document.getElementById("load-nodes").addEventListener("click", showNodeInventory);
+    document.getElementById("load-sessions").addEventListener("click", showIngestionSessions);
+    recipePreviewForm.addEventListener("submit", showRecipePreview);
+    mappingForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      showMappings();
+    });
+    moduleSha256.addEventListener("input", () => {
+      mappingRequestGeneration += 1;
+      clearMappings();
+      setMappingStatus("Module selection changed. Load mappings again.");
+    });
+    if (typeof EventSource === "function") {
+      const events = new EventSource("/api/v1/events");
+      events.addEventListener("traceweaver.run.completed", (event) => {
+        try {
+          if (event.data.length > 1024) throw new Error("event exceeds the bounded GUI limit");
+          const payload = JSON.parse(event.data);
+          if (payload && payload.api_version === 1 && typeof payload.node_id === "string" && payload.node_id.length <= 256 && typeof payload.run_id === "string" && payload.run_id.length <= 256) {
+            liveStatus.textContent = "Run completed: " + payload.node_id + "/" + payload.run_id;
+          }
+        } catch (_) { liveStatus.textContent = "Received an invalid live notification."; }
+      });
+      events.onerror = () => { liveStatus.textContent = "Live notifications unavailable; run queries remain available."; };
+    } else {
+      liveStatus.textContent = "This browser does not support live notifications.";
+    }
+  })();
+  </script>
+</body>
+</html>

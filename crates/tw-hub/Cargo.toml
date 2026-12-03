@@ -1,0 +1,44 @@
+[package]
+name = "tw-hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+tw-core = { path = "../tw-core" }
+tw-ingest = { path = "../tw-ingest" }
+tokio = { workspace = true, features = ["signal"] }
+tonic.workspace = true
+prost.workspace = true
+rustls.workspace = true
+tokio-rustls.workspace = true
+bytes.workspace = true
+http = "1"
+tower-service = "0.3"
+hyper-util = { version = "0.1", features = ["tokio"] }
+tokio-stream = { version = "0.1", features = ["net"] }
+base64 = "0.22"
+sha2.workspace = true
+subtle = "2.6"
+rand = "0.8"
+axum = "0.7"
+libc = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+async-stream = "0.3"
+futures-core = "0.3"
+pkcs8 = { version = "0.10", features = ["encryption", "pem"] }
+rcgen = { version = "0.13", features = ["x509-parser"] }
+ring = "0.17"
+rustls-pemfile = "2"
+x509-parser = { version = "0.16", features = ["verify"] }
+zeroize = "1"
+pem = "3"
+time = { version = "0.3", features = ["std"] }
+
+[dev-dependencies]
+tower = "0.5"
+
+[build-dependencies]
+tonic-build = "0.12"
+protoc-bin-vendored = "3"
